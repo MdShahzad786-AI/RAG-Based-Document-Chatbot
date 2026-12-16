@@ -1,0 +1,47 @@
+name: Keep Streamlit App Awake
+
+on:
+  schedule:
+    # Runs every 6 hours to prevent Streamlit Community Cloud from sleeping
+    - cron: "0 */6 * * *"
+  workflow_dispatch:
+
+jobs:
+  ping-streamlit:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install Playwright and Chromium
+        run: |
+          pip install playwright
+          playwright install chromium
+
+      - name: Visit and wake up Streamlit app if needed
+        run: |
+          python - << 'EOF'
+          from playwright.sync_api import sync_playwright
+
+          URL = "https://rag-based-document-chatbot.streamlit.app/"
+
+          with sync_playwright() as p:
+              browser = p.chromium.launch(headless=True)
+              page = browser.new_page()
+              page.goto(URL, wait_until="domcontentloaded", timeout=60000)
+              page.wait_for_timeout(5000)
+
+              # If Streamlit Cloud shows the sleep/wake button, click it
+              wake_button = page.get_by_role("button", name="Yes, get this app back up!")
+              if wake_button.count() > 0:
+                  print("App was asleep. Clicking wake-up button...")
+                  wake_button.first.click()
+                  page.wait_for_timeout(20000)
+              else:
+                  print("App is already awake!")
+
+              print("Page title:", page.title())
+              browser.close()
+          EOF
